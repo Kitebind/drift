@@ -2,7 +2,7 @@
 
 ROOT=$(git rev-parse --show-toplevel)
 
-RUNTIME=${1:-.}/youki
+RUNTIME=${1:-.}/drift
 OCI_TEST_DIR=${ROOT}/tests/oci-runtime-tests/src/github.com/opencontainers/runtime-tools
 PATTERN=${2:-.}
 cd $OCI_TEST_DIR

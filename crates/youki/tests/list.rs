@@ -7,7 +7,7 @@ use libcontainer::container::state::{ContainerStatus, State};
 use serde_json::{Value, json};
 
 fn list(root: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_youki"))
+    Command::new(env!("CARGO_BIN_EXE_drift"))
         .arg("--root")
         .arg(root)
         .arg("list")

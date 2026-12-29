@@ -16,6 +16,8 @@ Files changed from youki:
 - crates/youki/src/rootpath.rs: state folders are named after Drift (/run/drift and the rootless ones).
 - crates/youki/src/observability.rs: the journal identifier is drift.
 - scripts/build.sh: builds the drift binary, plus a youki link for youki's test scripts.
+- scripts/oci_integration_tests.sh: tests the drift binary.
+- crates/youki/tests/error_output.rs, crates/youki/tests/list.rs: run the drift binary.
 - .github/workflows/release.yaml: Drift's own release workflow, started by hand.
 - .github/workflows: youki's project automation (release PRs and reminders, labels, reviewer
   requests, Dependabot approvals, documentation deployment) is removed.

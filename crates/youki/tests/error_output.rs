@@ -13,7 +13,7 @@ const INVALID_ID: &str = "invalid$id";
 const EXPECTED: &str = "container id contains invalid characters";
 
 fn youki(root: &Path, log: Option<&Path>, args: &[&str]) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_youki"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_drift"));
     command.arg("--root").arg(root);
     if let Some(log) = log {
         command.arg("--log").arg(log).args(["--log-format", "json"]);
