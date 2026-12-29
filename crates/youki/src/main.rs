@@ -1,5 +1,6 @@
-//! # Youki
-//! Container Runtime written in Rust, inspired by [railcar](https://github.com/oracle/railcar)
+//! # Drift
+//! Container Runtime written in Rust, based on [youki](https://github.com/youki-dev/youki) and inspired by
+//! [railcar](https://github.com/oracle/railcar).
 //! This crate provides a container runtime which can be used by a high-level container runtime to run containers.
 mod commands;
 mod observability;
@@ -13,6 +14,11 @@ use libcontainer::syscall::syscall::create_syscall;
 use liboci_cli::{CommonCmd, GlobalOpts, StandardCmd};
 
 use crate::commands::info;
+
+/// The name this runtime goes by: its binary, `--version`, state folders and journal identifier.
+pub(crate) const NAME: &str = "drift";
+/// Drift's own version. The youki version it is based on is the crate version (CARGO_PKG_VERSION).
+pub(crate) const VERSION: &str = "0.1.0";
 
 // Additional options that are not defined in OCI runtime-spec, but are used by Youki.
 #[derive(Args, Debug)]
@@ -29,8 +35,8 @@ struct YoukiExtendOpts {
 // This takes global options as well as individual commands as specified in [OCI runtime-spec](https://github.com/opencontainers/runtime-spec/blob/master/runtime.md)
 // Also check [runc commandline documentation](https://github.com/opencontainers/runc/blob/master/man/runc.8.md) for more explanation
 #[derive(Parser, Debug)]
-#[command(author = env!("CARGO_PKG_AUTHORS"))]
-#[command(version, disable_version_flag = true)]
+#[command(name = NAME, author = env!("CARGO_PKG_AUTHORS"))]
+#[command(version = VERSION, disable_version_flag = true)]
 struct Opts {
     #[command(flatten)]
     global: GlobalOpts,
@@ -41,7 +47,7 @@ struct Opts {
     #[command(subcommand)]
     subcmd: Option<YoukiSubCommand>,
 
-    /// Display youki version and commit hash
+    /// Display the version and commit hash
     #[arg(short, long)]
     version: bool,
 }

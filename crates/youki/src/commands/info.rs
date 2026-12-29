@@ -32,12 +32,13 @@ pub fn info(_: Info) -> Result<()> {
 /// - <https://github.com/opencontainers/runc/blob/v1.4.0/main.go#L37-L51>
 /// - <https://github.com/moby/moby/blob/65cc84abc522a564699bb171ca54ea1857256d10/daemon/info_unix.go#L280>
 pub fn print_youki() {
-    println!("youki version: {}", env!("CARGO_PKG_VERSION"));
+    println!("{} version: {}", crate::NAME, crate::VERSION);
     println!(
         "commit: {}-{}",
-        env!("CARGO_PKG_VERSION"),
+        crate::VERSION,
         option_env!("VERGEN_GIT_SHA").unwrap_or("unknown")
     );
+    println!("based on: youki {}", env!("CARGO_PKG_VERSION"));
     println!("spec: {}", oci_spec::runtime::VERSION);
     println!(
         "rustc: {}",

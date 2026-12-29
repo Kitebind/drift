@@ -1,0 +1,21 @@
+Drift
+https://github.com/Kitebind/drift
+
+Drift is a modified version of youki (https://github.com/youki-dev/youki),
+Copyright Contributors to youki, established as youki a Series of LF Projects, LLC,
+licensed under the Apache License, Version 2.0. See LICENSE.
+
+Changes to youki are copyright 2026 the Kitebind contributors and licensed under the same license.
+
+Files changed from youki:
+
+- README.md, NOTICE: Drift's own.
+- crates/youki/Cargo.toml: the binary target is named drift; description, repository and homepage.
+- crates/youki/src/main.rs: the NAME and VERSION constants; the command is named drift.
+- crates/youki/src/commands/info.rs: --version prints Drift's version and the youki version it is based on.
+- crates/youki/src/rootpath.rs: state folders are named after Drift (/run/drift and the rootless ones).
+- crates/youki/src/observability.rs: the journal identifier is drift.
+- scripts/build.sh: builds the drift binary, plus a youki link for youki's test scripts.
+- .github/workflows/release.yaml: Drift's own release workflow, started by hand.
+- .github/workflows: youki's project automation (release PRs and reminders, labels, reviewer
+  requests, Dependabot approvals, documentation deployment) is removed.

@@ -73,9 +73,11 @@ CARGO_SH="$(dirname "$0")/cargo.sh"
 export CARGO_BUILD_TARGET="$TARGET"
 
 if [ "$CRATE" == "youki" ]; then
-    rm -f "${OUTPUT}/youki"
-    "$CARGO_SH" build ${OPTION} "${FEATURES[@]}" --bin youki
-    mv "$("$CARGO_SH" --print-target-dir)/${TARGET}/${VERSION}/youki" "${OUTPUT}/"
+    # Drift: the binary is drift. youki's test scripts run ./youki, so a link by that name points at it.
+    rm -f "${OUTPUT}/youki" "${OUTPUT}/drift"
+    "$CARGO_SH" build ${OPTION} "${FEATURES[@]}" --bin drift
+    mv "$("$CARGO_SH" --print-target-dir)/${TARGET}/${VERSION}/drift" "${OUTPUT}/"
+    ln -s drift "${OUTPUT}/youki"
 fi
 
 if [ "$CRATE" == "contest" ]; then

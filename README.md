@@ -1,325 +1,137 @@
-# youki: A container runtime in Rust
+# Drift
 
-[![Discord](https://img.shields.io/discord/849943000770412575.svg?logo=discord)](https://discord.gg/zHnyXKSQFD)
-[![GitHub contributors](https://img.shields.io/github/contributors/youki-dev/youki)](https://github.com/youki-dev/youki/graphs/contributors)
-[![Github CI](https://github.com/youki-dev/youki/actions/workflows/basic.yml/badge.svg?branch=main)](https://github.com/youki-dev/youki/actions)
-[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fyouki-dev%2Fyouki.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2Fyouki-dev%2Fyouki?ref=badge_shield)
+A container runtime written in Rust. Drift implements the [OCI runtime spec](https://github.com/opencontainers/runtime-spec),
+like runc, so Docker, Podman and containerd can start containers with it. It is based on
+[youki](https://github.com/youki-dev/youki) and follows youki's development.
 
-<p align="center">
-  <img src="docs/youki.png" width="450">
-</p>
+Drift is maintained by [Kitebind](https://github.com/Kitebind).
 
-**youki** is an implementation of the [OCI runtime-spec](https://github.com/opencontainers/runtime-spec) in Rust, similar to [runc](https://github.com/opencontainers/runc).  
-Your ideas are welcome [here](https://github.com/youki-dev/youki/issues/10).
+## Why Drift
 
-# 🏷️ About the name
+- **Faster starts, less memory.** youki's own benchmark, one container from creation to deletion, measured about half
+  of runc's time. Through Docker, whose own work takes most of the time, the gain is smaller: on one test server a
+  `docker run --rm` took about 210 ms on Drift and 230 ms on runc.
+- **Memory-safe and self-contained.** Written in Rust, and the musl builds are a single static binary.
+- **Fixes sooner.** Drift releases come from youki's `main` branch, so fixes don't wait for a youki release. Each release
+  first passes youki's unit tests and the OCI runtime integration tests.
+- **Next to runc, not instead of it.** Docker keeps its default runtime; you choose Drift per container.
 
-youki is pronounced as /joʊki/ or yoh-key.
-youki is named after the Japanese word 'youki', which means 'a container'. In Japanese language, youki also means 'cheerful', 'merry', or 'hilarious'.
+## Install
 
-# 🚀 Quick Start
-
-> [!TIP]
-> You can immediately set up your environment with youki on GitHub Codespaces and try it out.  
->
-> [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/youki-dev/youki?quickstart=1)
-> ```console
-> just build
-> docker run --runtime youki hello-world
-> sudo podman run --cgroup-manager=cgroupfs --runtime /workspaces/youki/youki hello-world
-> ```
-
-[User Documentation](https://youki-dev.github.io/youki/user/basic_setup.html#quick-install)
-
-# 🎯 Motivation
-
-Here is why we are writing a new container runtime in Rust.
-
-- Rust is one of the best languages to implement the oci-runtime spec. Many very nice container tools are currently written in Go. However, the container runtime requires the use of system calls, which requires a bit of special handling when implemented in Go. This is tricky (e.g. _namespaces(7)_, _fork(2)_); with Rust too, but it's not that tricky. And, unlike in C, Rust provides the benefit of memory safety. While Rust is not yet a major player in the container field, it has the potential to contribute a lot: something this project attempts to exemplify.
-- youki has the potential to be faster and use less memory than runc, and therefore work in environments with tight memory usage requirements. Here is a simple benchmark of a container from creation to deletion.
-  |  Runtime | Time (mean ± σ) | 	Range (min … max) | vs youki(mean) | Version | 
-  | -------- | -------- | -------- | -------- | -------- |
-  | youki     | 111.5 ms ± 11.6 ms  | 84.0 ms ± 142.5 ms   | 100% | 0.3.3 |
-  | runc     | 224.6 ms ± 12.0 ms  | 190.5 ms ± 255.4 ms   | 200% | 1.1.7 |
-  | crun     | 47.3 ms ± 2.8 ms  | 42.4 ms ± 56.2 ms   | 42% | 1.15 |
-    <details>
-  <summary>Details about the benchmark</summary>
-
-  - A command used for the benchmark
-
-    ```bash
-    hyperfine --prepare 'sudo sync; echo 3 | sudo tee /proc/sys/vm/drop_caches' --warmup 10 --min-runs 100 'sudo ./youki create -b tutorial a && sudo ./youki start a && sudo ./youki delete -f a'
-    ```
-
-  - Environment
-
-    ```console
-    $ ./youki info
-    Version           0.3.3
-    Commit            4f3c8307
-    Kernel-Release    6.5.0-35-generic
-    Kernel-Version    #35~22.04.1-Ubuntu SMP PREEMPT_DYNAMIC Tue May  7 09:00:52 UTC 2
-    Architecture      x86_64
-    Operating System  Ubuntu 22.04.4 LTS
-    Cores             16
-    Total Memory      63870
-    Cgroup setup      unified
-    Cgroup mounts
-    Namespaces        enabled
-      mount           enabled
-      uts             enabled
-      ipc             enabled
-      user            enabled
-      pid             enabled
-      network         enabled
-      cgroup          enabled
-    Capabilities
-    CAP_BPF           available
-    CAP_PERFMON       available
-    CAP_CHECKPOINT_RESTORE available
-    ```
-
-  </details>
-
-- I have fun implementing this. In fact, this may be the most important.
-
-# 📍 Status of youki
-
-**youki** has aced real-world use cases, including containerd's e2e test, and is now adopted by several production environments. See [Adopters and Use Cases](https://youki-dev.github.io/youki/community/adopters_and_use_cases.html) for public examples.
-We have [our roadmap](https://github.com/orgs/containers/projects/15).
-
-![youki demo](docs/demo.gif)
-
-youki also runs [Kubernetes pods](https://youki-dev.github.io/youki/user/kubernetes.html) and [WebAssembly modules](https://youki-dev.github.io/youki/user/webassembly.html).
-
-# 📦 Use youki as a library
-
-The [libcontainer](https://docs.rs/libcontainer) crate holds the container logic of youki, so you can create and manage containers from your own Rust program.
-
-```rust
-use libcontainer::container::builder::ContainerBuilder;
-use libcontainer::syscall::syscall::SyscallType;
-
-let (mut container, _pty) = ContainerBuilder::new(id, SyscallType::default())
-    .with_root_path("/run/youki-example")?
-    .as_init(bundle)
-    .with_systemd(false)
-    .with_detach(true)
-    .build()?;
-
-container.start()?;
-```
-
-[crates/libcontainer/examples/run.rs](crates/libcontainer/examples/run.rs) is the complete program.
-
-# 🔗 Related project
-
-- [youki-dev/oci-spec-rs](https://github.com/youki-dev/oci-spec-rs) - OCI Runtime and Image Spec in Rust
-
-# 🎨 Design and implementation of youki
-
-The User and Developer Documentation for youki is hosted at [https://youki-dev.github.io/youki/](https://youki-dev.github.io/youki/)
-
-![Architecture](docs/.drawio.svg)
-
-# 🎬 Getting Started
-
-Local build is only supported on Linux.
-For other platforms, please use the [Vagrantfile](#setting-up-vagrant) that we have prepared. You can also spin up a fully preconfigured development environment in the cloud with [GitHub Codespaces](https://docs.github.com/en/codespaces/getting-started/quickstart).
-
-## Requires
-
-- Rust(See [here](https://www.rust-lang.org/tools/install)), edition 2024
-- linux kernel ≥ 5.3
-
-## Dependencies
-
-To install `just`, follow the instruction [here](https://github.com/casey/just#installation).
-
-### Debian, Ubuntu and related distributions
-
-```console
-sudo apt-get install    \
-      pkg-config        \
-      libsystemd-dev    \
-      build-essential   \
-      libelf-dev        \
-      libseccomp-dev    \
-      libclang-dev      \
-      libssl-dev
-```
-
-### Fedora, CentOS, RHEL and related distributions
-
-```console
-sudo dnf install            \
-      pkg-config            \
-      systemd-devel         \
-      elfutils-libelf-devel \
-      libseccomp-devel      \
-      clang-devel           \
-      openssl-devel
-```
-
-## Build
+Each [release](https://github.com/Kitebind/drift/releases) has `drift-<version>-<arch>-<libc>.tar.gz` for x86_64 and
+aarch64, with glibc (`gnu`) and static (`musl`) builds, and `SHA256SUMS`.
 
 ```bash
-git clone git@github.com:youki-dev/youki.git
-cd youki
-just youki-dev # or youki-release
-./youki -h # you can get information about youki command
+VERSION=0.1.0 ARCH=$(uname -m)
+curl -fsSLO https://github.com/Kitebind/drift/releases/download/v$VERSION/drift-$VERSION-$ARCH-musl.tar.gz
+curl -fsSLO https://github.com/Kitebind/drift/releases/download/v$VERSION/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+tar -xzf drift-$VERSION-$ARCH-musl.tar.gz drift
+sudo install -m 755 drift /usr/local/bin/drift
+drift --version
 ```
 
-## Tutorial
+Drift needs Linux 5.3 or newer, with cgroup v1 or v2.
 
-### Requires
+## Use it with Docker
 
-- Docker(See [here](https://docs.docker.com/engine/install))
-
-### Create and run a container
-
-Let's try to run a container that executes `sleep 30` with youki. This tutorial may need root permission.
-
-```bash
-git clone git@github.com:youki-dev/youki.git
-cd youki
-just youki-dev # or youki-release
-
-mkdir -p tutorial/rootfs
-cd tutorial
-# use docker to export busybox into the rootfs directory
-docker export $(docker create busybox) | tar -C rootfs -xvf -
-```
-
-Then, we need to prepare a configuration file. This file contains metadata and specs for a container, such as the process to run, environment variables to inject, sandboxing features to use, etc.
-
-```bash
-../youki spec  # will generate a spec file named config.json
-```
-
-We can edit the `config.json` to add customized behaviors for container. Here, we modify the `process` field to run `sleep 30`. We also set `terminal` to `false`, because `youki create` runs the container in the background and cannot allocate a terminal without `--console-socket`.
+Add Drift to Docker's runtimes in `/etc/docker/daemon.json`, keeping anything else the file holds:
 
 ```json
-  "process": {
-    "terminal": false,
-    ...
-    "args": [
-      "sleep", "30"
-    ],
-
-  ...
+{
+  "runtimes": {
+    "drift": { "path": "/usr/local/bin/drift" }
   }
+}
 ```
 
-Then we can explore the lifecycle of a container:
+Then reload Docker. Running containers keep running:
 
 ```bash
-cd ..                                                # go back to the repository root
-sudo ./youki create -b tutorial tutorial_container   # create a container with name `tutorial_container`
-sudo ./youki state tutorial_container                # you can see the state the container is `created`
-sudo ./youki start tutorial_container                # start the container
-sudo ./youki list                                    # will show the list of containers, the container is `running`
-sudo ./youki delete tutorial_container               # delete the container
+sudo systemctl reload docker
+docker run --rm --runtime drift hello-world
 ```
 
-Change the command to be executed in `config.json` and try something other than `sleep 30`.
+In Compose, set it per service:
 
-### Rootless container
+```yaml
+services:
+  web:
+    image: nginx
+    runtime: drift
+```
 
-`youki` provides the ability to run containers as non-root user([rootless mode](https://docs.docker.com/engine/security/rootless/)). To run a container in rootless mode, we need to add some extra options in `config.json`, other steps are same with above:
+Docker's default stays runc. Most images work on Drift; if one doesn't, run it on runc and open an issue.
+
+## Use it with Podman
 
 ```bash
-mkdir -p tutorial/rootfs
-cd tutorial
-# use docker to export busybox into the rootfs directory
-docker export $(docker create busybox) | tar -C rootfs -xvf -
-
-../youki spec --rootless          # will generate a spec file named config.json with rootless mode
-## Modify the `args` field as you like
-
-../youki run rootless-container   # will create and run a container with rootless mode
+sudo podman run --rm --runtime /usr/local/bin/drift busybox echo hello
 ```
 
-## Usage
+## Kubernetes and containerd
 
-Start the docker daemon.
+youki's [Kubernetes guide](https://youki-dev.github.io/youki/user/kubernetes.html) applies to Drift: use
+`/usr/local/bin/drift` as the runtime binary and `drift` as the handler and RuntimeClass name.
+
+## How Drift differs from youki
+
+Drift is youki's code with its own name. What changes:
+
+| | youki | Drift |
+| --- | --- | --- |
+| Binary | `youki` | `drift` |
+| `--version` | `youki version: 0.9.0` | `drift version: 0.1.0`, then `based on: youki 0.9.0` |
+| State folder | `/run/youki` | `/run/drift` (rootless: `$XDG_RUNTIME_DIR/drift`, `/run/user/<uid>/drift`, `~/.drift/run` or `/tmp/drift-<uid>`) |
+| Journal identifier | `youki` | `drift` |
+| Releases | youki's versions | Drift's own versions, built from youki's `main` |
+
+The Rust crates (`libcontainer`, `libcgroups`, `liboci-cli`) and the `YOUKI_*` environment variables keep youki's names.
+[NOTICE](NOTICE) lists every changed file.
+
+## Build from source
+
+You need Rust (the version in `rust-toolchain.toml`) and [just](https://github.com/casey/just#installation).
+
+Debian, Ubuntu and related distributions:
 
 ```bash
-dockerd --experimental --add-runtime="youki=$(pwd)/youki"
+sudo apt-get install pkg-config libsystemd-dev build-essential libelf-dev libseccomp-dev libclang-dev libssl-dev
 ```
 
-If you get an error like the below, that means your normal Docker daemon is running, and it needs to be stopped. Do that with your init system (i.e., with systemd, run `sudo systemctl stop docker`, as root if necessary).
-
-```console
-failed to start daemon: pid file found, ensure docker is not running or delete /var/run/docker.pid
-```
-
-Now repeat the command, which should start the docker daemon.
-
-You can use youki in a different terminal to start the container.
+Fedora, CentOS, RHEL and related distributions:
 
 ```bash
-docker run -it --rm --runtime youki busybox
+sudo dnf install pkg-config systemd-devel elfutils-libelf-devel libseccomp-devel clang-devel openssl-devel
 ```
 
-Afterwards, you can close the docker daemon process in other the other terminal. To restart normal docker daemon (if you had stopped it before), run:
+Then:
 
 ```bash
-sudo systemctl start docker
+git clone https://github.com/Kitebind/drift.git
+cd drift
+just build            # release build: ./drift
+./drift --help
+just test-basic       # unit and doc tests
+just test-oci         # OCI runtime integration tests (needs Go and node-tap; see opencontainers/runtime-tools)
 ```
 
-### Integration Tests
+The build also makes a `./youki` link to `./drift`, because youki's test scripts run that name.
 
-Go and node-tap are required to run integration tests. See the [opencontainers/runtime-tools](https://github.com/opencontainers/runtime-tools) README for details.
+## Documentation
 
-```bash
-git submodule update --init --recursive
-just test-oci
-```
+youki's [user and developer documentation](https://youki-dev.github.io/youki/) covers Drift too: read `youki` as
+`drift` in the commands.
 
-### Setting up Vagrant
+## Contributing
 
-You can try youki on platforms other than Linux by using the Vagrantfile we have prepared. We have prepared two environments for vagrant, namely rootless mode and rootful mode
+Pull requests are welcome. If a bug is in youki's code as well, please also report it to
+[youki](https://github.com/youki-dev/youki/issues), so every user of that code gets the fix.
 
-```bash
-git clone git@github.com:youki-dev/youki.git
-cd youki
+## License and credit
 
-# If you want to develop in rootless mode, and this is the default mode
-vagrant up default
-vagrant ssh default
+Drift is licensed under the [Apache License 2.0](LICENSE), like youki. It is a modified version of youki, Copyright
+Contributors to youki, established as youki a Series of LF Projects, LLC. See [NOTICE](NOTICE).
 
-# or if you want to develop in rootful mode
-vagrant up rootful
-vagrant ssh rootful
-
-# in virtual machine
-cd youki
-just youki-dev # or youki-release
-```
-
-# 👥 Community and Contributing
-
-Please refer to [our community page](https://youki-dev.github.io/youki/community/introduction.html).
-
-Thanks to all the people who already contributed!
-
-<a href="https://github.com/youki-dev/youki/graphs/contributors">
-  <img src="https://contributors-img.web.app/image?repo=youki-dev/youki" />
-</a>
-
-- - -
-**We are a [Cloud Native Computing Foundation](https://cncf.io/) sandbox project.**
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://www.cncf.io/wp-content/uploads/2022/07/cncf-white-logo.svg">
-  <img src="https://www.cncf.io/wp-content/uploads/2022/07/cncf-color-bg.svg" width=300 />
-</picture>
-
-The Linux Foundation® (TLF) has registered trademarks and uses trademarks. For a list of TLF trademarks, see [Trademark Usage](https://www.linuxfoundation.org/legal/trademark-usage).
-
-Copyright Contributors to youki, established as youki a Series of LF Projects, LLC.
-
-
-## License
-[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fyouki-dev%2Fyouki.svg?type=large)](https://app.fossa.com/projects/git%2Bgithub.com%2Fyouki-dev%2Fyouki?ref=badge_large)
+Drift is not affiliated with or endorsed by the youki project, the Cloud Native Computing Foundation or the Linux
+Foundation. The name youki is used here only to say where Drift comes from.

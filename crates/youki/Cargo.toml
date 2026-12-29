@@ -1,15 +1,20 @@
 [package]
 name = "youki"
 version = "0.9.0" # MARK: Version
-description = "A container runtime written in Rust"
+description = "Drift: a container runtime written in Rust, based on youki"
 license = "Apache-2.0"
-repository = "https://github.com/youki-dev/youki"
-homepage = "https://youki-dev.github.io/youki/"
+repository = "https://github.com/Kitebind/drift"
+homepage = "https://github.com/Kitebind/drift"
 readme = "../../README.md"
 authors = ["youki team"]
 edition = "2024"
 build = "build.rs"
 keywords = ["youki", "container"]
+
+# The runtime's binary is called drift; the package keeps youki's name so youki's changes merge cleanly.
+[[bin]]
+name = "drift"
+path = "src/main.rs"
 
 [features]
 systemd = ["libcgroups/systemd", "libcontainer/systemd", "v2"]

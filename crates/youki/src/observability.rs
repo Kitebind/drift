@@ -89,7 +89,7 @@ where
 
     let systemd_journald = if journald {
         match tracing_journald::layer() {
-            Ok(layer) => Some(layer.with_syslog_identifier("youki".to_string())),
+            Ok(layer) => Some(layer.with_syslog_identifier(crate::NAME.to_string())),
             Err(err) => {
                 // Do not fail if we can't open syslog, just print a warning.
                 // This is the case in, e.g., docker-in-docker.

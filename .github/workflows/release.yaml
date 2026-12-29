@@ -1,139 +1,120 @@
+# Drift's releases. Started by hand only (Actions → Release → Run workflow, from main): nothing is published on a push.
+# The version is Drift's own (VERSION in crates/youki/src/main.rs); the release is tagged v<version> on the commit it
+# was built from. Each binary is built the way youki builds its releases (cross, with the images in Cross.toml), the
+# x86_64 builds pass youki's unit tests and the OCI runtime integration tests, and the release holds
+# drift-<version>-<arch>-<libc>.tar.gz (drift, README.md, LICENSE, NOTICE) for x86_64 and aarch64, gnu and musl,
+# with SHA256SUMS.
 name: 🚀 Release
 
 on:
-  push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
   workflow_dispatch:
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
-  parse:
+  version:
+    name: Version
     runs-on: ubuntu-latest
-    name: Parse ref
     outputs:
-      version: ${{ steps.parse.outputs.version }}
+      version: ${{ steps.v.outputs.version }}
+      youki: ${{ steps.v.outputs.youki }}
     steps:
-      - id: parse
-        name: Parse ref
-        run: echo "version=${GITHUB_REF##refs/tags/v}" >> ${GITHUB_OUTPUT}
+      - name: Only main is released
+        run: '[ "$GITHUB_REF" = "refs/heads/main" ] || { echo "::error::Run this from main."; exit 1; }'
+      - uses: actions/checkout@v4
+      - id: v
+        name: Read the version, and refuse one already released from another commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^pub(crate) const VERSION: &str = "\(.*\)";/\1/p' crates/youki/src/main.rs)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]] || { echo "::error::no version in crates/youki/src/main.rs"; exit 1; }
+          if ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" --jq .object.sha 2>/dev/null) && [ "$ref" != "$GITHUB_SHA" ]; then
+            echo "::error::v$version is already released from another commit. Raise VERSION in crates/youki/src/main.rs."
+            exit 1
+          fi
+          youki=$(sed -n 's/^version = "\([^"]*\)".*/\1/p' crates/youki/Cargo.toml | head -1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "youki=$youki" >> "$GITHUB_OUTPUT"
+          echo "Drift $version, based on youki $youki" >> "$GITHUB_STEP_SUMMARY"
 
   build:
-    name: Build
+    name: Build ${{ matrix.arch }}-${{ matrix.libc }}
     runs-on: ubuntu-24.04
-    needs:
-        - parse
+    needs: version
     strategy:
       matrix:
-        arch: [ "x86_64", "aarch64" ]
-        libc: [ "gnu", "musl" ]
+        arch: ["x86_64", "aarch64"]
+        libc: ["gnu", "musl"]
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Setup Rust toolchain and cache
+      - name: Set up Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
         env:
           RUST_CACHE_KEY_OS: rust-cache-${{ matrix.arch }}-${{ matrix.libc }}
       - name: Install just
         uses: taiki-e/install-action@just
-      - name: Install cross-rs
+      - name: Install cross
         run: RUSTFLAGS="" cargo install cross --git https://github.com/cross-rs/cross
-      - name: Setup target
+      - name: Set the target
         run: |
-          echo "CARGO=cross" >> ${GITHUB_ENV}
-          echo "TARGET=${{ matrix.arch }}-unknown-linux-${{ matrix.libc }}" >> ${GITHUB_ENV}
-          echo "CARGO_BUILD_TARGET=${{ matrix.arch }}-unknown-linux-${{ matrix.libc }}" >> ${GITHUB_ENV}
-      - name: Release build
+          echo "CARGO=cross" >> "$GITHUB_ENV"
+          echo "TARGET=${{ matrix.arch }}-unknown-linux-${{ matrix.libc }}" >> "$GITHUB_ENV"
+          echo "CARGO_BUILD_TARGET=${{ matrix.arch }}-unknown-linux-${{ matrix.libc }}" >> "$GITHUB_ENV"
+      - name: Build
         run: just youki-release
-      - name: Disable AppArmor restrictions
+      - name: It is drift, at this version
+        if: ${{ matrix.arch == 'x86_64' }}
+        run: |
+          ./drift --version | tee /dev/stderr | grep -qx "drift version: $VERSION"
+      - name: Let the tests use user namespaces
         run: echo 0 | sudo tee /proc/sys/kernel/apparmor_restrict_unprivileged_userns
-      - name: test
-        # TODO(utam0k): The feature test needs nightly
-        # run: just test-basic featuretest test-oci
+      - name: Test
         if: ${{ matrix.arch == 'x86_64' }}
         run: just test-basic test-oci
-      - name: Create output directory
-        run: mkdir output
-      - name: Create artifact
-        run: tar -zcvf youki-${{ needs.parse.outputs.version }}-${{ matrix.arch }}-${{ matrix.libc }}.tar.gz youki README.md LICENSE
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+      - name: Package
+        run: tar -czvf "drift-$VERSION-${{ matrix.arch }}-${{ matrix.libc }}.tar.gz" drift README.md LICENSE NOTICE
+      - uses: actions/upload-artifact@v4
         with:
-          name: youki-${{ matrix.arch }}-${{ matrix.libc }}
-          path: youki-${{ needs.parse.outputs.version }}-${{ matrix.arch }}-${{ matrix.libc }}.tar.gz
+          name: drift-${{ matrix.arch }}-${{ matrix.libc }}
+          path: drift-${{ needs.version.outputs.version }}-${{ matrix.arch }}-${{ matrix.libc }}.tar.gz
 
   release:
-    name: Create Draft Release
-    environment:
-      name: release
+    name: Publish
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    needs:
-      - parse
-      - build
-    steps:
-      - uses: actions/checkout@v4
-      - name: Create artifacts directory
-        run: mkdir -p artifacts
-      - name: Download artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-      - name: Show artifacts
-        run: ls -alhR artifacts
-      - name: Create release draft
-        shell: bash
-        run: |
-          set -euxo pipefail
-          state=$(gh release view "$TAG" --json isDraft --jq 'if .isDraft then "draft" else "published" end' || echo absent)
-          case "$state" in
-            published)
-              echo "$TAG is already published"
-              exit 0
-              ;;
-            absent)
-              gh release create "$TAG" --verify-tag --generate-notes --draft
-              ;;
-          esac
-          gh release upload "$TAG" artifacts/*/* --clobber
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-
-  publish:
-    name: Publish Packages
-    needs:
-      - parse
-      - release
-    runs-on: ubuntu-24.04
-    if: ${{ github.repository == 'youki-dev/youki' }}
+    needs: [version, build]
     permissions:
       contents: write
     env:
-      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-      VERSION: ${{ needs.parse.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+      YOUKI: ${{ needs.version.outputs.youki }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Setup Rust toolchain and cache
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-      - name: Publish crates
-        shell: bash
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Checksums
+        working-directory: artifacts
+        run: sha256sum drift-*.tar.gz | tee SHA256SUMS
+      - name: Tag and publish
+        working-directory: artifacts
         run: |
           set -euo pipefail
-          for crate in libcgroups libcontainer liboci-cli youki; do
-            index="https://index.crates.io/${crate:0:2}/${crate:2:2}/${crate}"
-            if curl -fsSL "$index" | jq -e --arg v "$VERSION" 'select(.vers == $v)' > /dev/null; then
-              echo "$crate $VERSION is already on crates.io"
-            else
-              cargo publish -p "$crate" --no-verify
-            fi
-          done
-      - name: Publish the GitHub release
-        run: gh release edit "$TAG" --draft=false
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          tag="v$VERSION"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1 \
+            || gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
+          gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes 2>/dev/null || true
+          gh release create "$tag" drift-*.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --title "Drift $VERSION" \
+            --notes "Drift $VERSION, built from ${GITHUB_SHA::7}, based on youki $YOUKI and the youki fixes since. Static builds are the \`musl\` ones. Check a download with \`sha256sum -c SHA256SUMS --ignore-missing\`; install it as the README says."
+          echo "Published Drift $VERSION: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
